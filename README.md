@@ -1,14 +1,31 @@
 # Deezer GNOME Shell Extension
 
-A GNOME Shell (42–44) panel indicator that plays Deezer in the background. Five
-buttons in the top bar: **prev**, **stop**, **play/pause**, **next**, and
-**sign-in / playlists** (the fifth button shows your Deezer avatar once you're
+A GNOME Shell (42–44) panel indicator that plays Deezer in the background. Four
+buttons in the top bar: **prev**, **play/pause**, **next**, and
+**sign-in / playlists** (the fourth button shows your Deezer avatar once you're
 signed in, and opens a playlists menu).
 
 No Deezer developer account, app ID, or API key is required. The extension
 embeds the real Deezer web player in a hidden WebKit window and drives it the
 same way the website does — you sign into deezer.com once and the session is
 remembered.
+
+## Screenshots
+
+The four transport buttons and your avatar sit in the top bar:
+
+![Panel indicator in the top bar](screenshots/panel.png)
+
+Clicking the avatar opens the playlists menu. The now-playing track shows at the
+top, and the playlist currently playing is marked with a dot and a bold accent
+label. Expanding a playlist lists its tracks, with the playing track highlighted
+the same way:
+
+<p>
+  <img src="screenshots/menu.png" alt="Playlists menu with the playing playlist highlighted" width="360">
+  &nbsp;
+  <img src="screenshots/playlist.png" alt="Expanded playlist with the playing track highlighted" width="360">
+</p>
 
 ## Architecture
 
@@ -68,12 +85,11 @@ Ubuntu 22.04 LTS / Fedora 36–38 / GNOME 42–44.
 | Button | Action |
 |---|---|
 | ⏮  | Previous track |
-| ⏹  | Stop (pauses and seeks to start of current track) |
 | ⏯  | Play / Pause (toggles icon based on state) |
 | ⏭  | Next track |
 | 👤 / avatar | Sign in (logged out) or playlists menu + your avatar (logged in) |
 
-When you're not signed in, the fifth button's menu lists Deezer's chart
+When you're not signed in, the fourth button's menu lists Deezer's chart
 playlists so you have something to browse before logging in.
 
 ## Troubleshooting
@@ -149,6 +165,5 @@ WebKitGTK 6.0. To run on GNOME 45+ you would:
 
 - Full-track playback requires a Deezer account; otherwise Deezer plays 30-second
   previews.
-- "Stop" is a Pause + seek to 0 — the web player has no true stop.
 - Playlist playback navigates the embedded player to the playlist page; pressing
   a playlist starts it there.

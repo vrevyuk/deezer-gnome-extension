@@ -1,6 +1,6 @@
 // Deezer GNOME Shell extension (GNOME 42–44 legacy module format).
 // Spawns the WebKit helper process, attaches a D-Bus client, and renders the
-// five-button panel indicator.
+// four-button panel indicator.
 
 const {GObject, St, Gio, GLib, Clutter} = imports.gi;
 const Main = imports.ui.main;
@@ -30,13 +30,11 @@ class DeezerIndicator extends PanelMenu.Button {
         this.add_child(box);
 
         this._prevBtn      = this._makeBtn(ICONS.prev,   () => this._bridge.previous());
-        this._stopBtn      = this._makeBtn(ICONS.stop,   () => this._bridge.stop());
         this._playPauseBtn = this._makeBtn(ICONS.play,   () => this._togglePlayPause());
         this._nextBtn      = this._makeBtn(ICONS.next,   () => this._bridge.next());
         this._authBtn      = this._makeBtn(ICONS.signIn, () => this.menu.toggle());
 
         box.add_child(this._prevBtn);
-        box.add_child(this._stopBtn);
         box.add_child(this._playPauseBtn);
         box.add_child(this._nextBtn);
         box.add_child(this._authBtn);
@@ -71,7 +69,17 @@ class DeezerIndicator extends PanelMenu.Button {
         this._playlistController.setLoggedIn(false);
 
         this.menu.connect('open-state-changed', (_menu, open) => {
-            if (open) this._playlistController.refreshPlaylists();
+            if (!open) return;
+            this._playlistController.refreshPlaylists();
+            // Re-sync the now-playing playlist/track from the helper. _currentPlaylistId
+            // is otherwise only set at startup (when nothing is playing), so without this
+            // the menu never learns which playlist is active and can't mark it.
+            this._bridge.getStatus().then((status) => {
+                if (!status) return;
+                if (typeof status.playlistId === 'string') this._currentPlaylistId = String(status.playlistId || '');
+                if (status.track && status.track.id) this._currentTrackId = String(status.track.id);
+                this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId);
+            });
         });
 
         this._bridge.on('track',     (t) => this._onTrack(t));
@@ -101,6 +109,8 @@ class DeezerIndicator extends PanelMenu.Button {
 
     // Swap the auth button's child between a symbolic icon and the user avatar.
     _setAuthIcon(iconName) {
+        this._avatarPath = '';
+        this._authBtn.remove_style_class_name('deezer-avatar-btn');
         this._authBtn.set_child(new St.Icon({
             icon_name: iconName,
             style_class: 'system-status-icon deezer-icon',
@@ -110,11 +120,18 @@ class DeezerIndicator extends PanelMenu.Button {
     _setAuthAvatar(path) {
         if (!path || this._avatarPath === path) return;
         this._avatarPath = path;
-        const file = Gio.File.new_for_path(path);
-        this._authBtn.set_child(new St.Icon({
-            gicon: new Gio.FileIcon({file}),
-            icon_size: 22,
-            style_class: 'system-status-icon deezer-icon deezer-avatar',
+        // Render as a clipped background-image (not an St.Icon): St clips the
+        // background to border-radius, so the image becomes a true circle and
+        // `background-size: cover` fills the whole button.
+        const uri = GLib.filename_to_uri(path, null);
+        this._authBtn.add_style_class_name('deezer-avatar-btn');
+        // Fixed square, centred — not expanded — so the image stays 1:1 (a
+        // circle) instead of stretching to the button width (an oval).
+        this._authBtn.set_child(new St.Widget({
+            style_class: 'deezer-avatar',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            style: `background-image: url("${uri}");`,
         }));
     }
 

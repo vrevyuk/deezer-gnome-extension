@@ -26,9 +26,24 @@
     background-color: transparent;
 }
 
-/* User avatar shown on the fifth button once signed in. */
+/* Currently-playing playlist / track label. The accent colour is applied
+   inline at runtime (read from the theme's selection colour); this rule just
+   carries the weight. */
+.deezer-now-playing {
+    font-weight: bold;
+}
+
+/* User avatar shown on the fifth button once signed in: a background-image
+   clipped to a circle (St clips backgrounds to border-radius) that fills the
+   button. */
+.deezer-avatar-btn {
+    padding: 0;
+}
+
 .deezer-avatar {
-    icon-size: 18px;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    width: 24px;
+    height: 24px;
+    background-size: cover;
+    background-position: center;
+    border-radius: 99px;
 }
