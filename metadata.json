@@ -1,0 +1,10 @@
+{
+    "uuid": "deezer@reviuk.olearis.com",
+    "name": "Deezer",
+    "description": "Listen to Deezer from the GNOME top panel. Provides prev/stop/play-pause/next controls and a sign-in / playlists menu. Audio is played by a WebKitGTK helper process hosting the Deezer JS SDK.",
+    "shell-version": ["42", "43", "44"],
+    "url": "https://github.com/vitalii/deezer-gnome-extension",
+    "settings-schema": "org.gnome.shell.extensions.deezer",
+    "gettext-domain": "deezer-gnome-extension",
+    "version": 1
+}

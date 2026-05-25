@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.deezer"
+          path="/org/gnome/shell/extensions/deezer/">
+
+    <key name="last-volume" type="d">
+      <default>0.7</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Last playback volume</summary>
+      <description>Restored on helper startup.</description>
+    </key>
+
+  </schema>
+</schemalist>

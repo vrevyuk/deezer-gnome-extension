@@ -1,0 +1,67 @@
+<!DOCTYPE node PUBLIC
+ "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="org.gnome.shell.extensions.Deezer.PlayerHelper">
+
+    <method name="Init">
+      <arg type="s" name="app_id" direction="in"/>
+    </method>
+
+    <method name="Login"/>
+    <method name="Logout"/>
+
+    <method name="Play"/>
+    <method name="Pause"/>
+    <method name="Stop"/>
+    <method name="Next"/>
+    <method name="Previous"/>
+
+    <method name="PlayPlaylistTrack">
+      <arg type="s" name="playlist_id" direction="in"/>
+      <arg type="i" name="index" direction="in"/>
+    </method>
+
+    <method name="GetPlaylists">
+      <arg type="aa{sv}" name="playlists" direction="out"/>
+    </method>
+
+    <method name="GetPlaylistTracks">
+      <arg type="s" name="playlist_id" direction="in"/>
+      <arg type="aa{sv}" name="tracks" direction="out"/>
+    </method>
+
+    <method name="GetStatus">
+      <arg type="a{sv}" name="status" direction="out"/>
+    </method>
+
+    <method name="SetVolume">
+      <arg type="d" name="volume" direction="in"/>
+    </method>
+
+    <method name="SetShuffle">
+      <arg type="b" name="enabled" direction="in"/>
+    </method>
+
+    <method name="ToggleFavorite"/>
+
+    <signal name="TrackChanged">
+      <arg type="a{sv}" name="track"/>
+    </signal>
+
+    <signal name="PlaybackStateChanged">
+      <arg type="s" name="state"/>
+    </signal>
+
+    <signal name="LoginStateChanged">
+      <arg type="b" name="logged_in"/>
+    </signal>
+
+    <signal name="FavoriteChanged">
+      <arg type="b" name="favorite"/>
+    </signal>
+
+    <signal name="Ready"/>
+
+  </interface>
+</node>
