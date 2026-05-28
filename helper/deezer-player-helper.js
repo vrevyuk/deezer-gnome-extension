@@ -23,6 +23,21 @@ const OBJECT_PATH = '/org/gnome/shell/extensions/Deezer/PlayerHelper';
 const DEEZER_URL = 'https://www.deezer.com';
 const SETTINGS_SCHEMA_ID = 'org.gnome.shell.extensions.deezer';
 
+// Deezer's personalized Flow + its moods. The `id` is the `config_id` passed to
+// radio.getUserRadio; the `title` is Deezer's own label. Sourced from the live
+// /flow page's flow grid (the genre-* flows are intentionally omitted).
+const FLOWS = [
+    {id: 'default',     title: 'Flow'},
+    {id: 'happy',       title: 'Happy'},
+    {id: 'motivation',  title: 'Workout'},
+    {id: 'chill',       title: 'Chill'},
+    {id: 'discovery',   title: 'Discovery'},
+    {id: 'party',       title: 'Party'},
+    {id: 'focus',       title: 'Focus'},
+    {id: 'melancholy',  title: 'Sad'},
+    {id: 'you_and_me',  title: 'Love'},
+];
+
 const helperDir = GLib.path_get_dirname(system.programInvocationName);
 const dbusXmlPath = GLib.build_filenamev([helperDir, 'org.gnome.shell.extensions.Deezer.PlayerHelper.xml']);
 const contentScriptPath = GLib.build_filenamev([helperDir, 'deezer-content.js']);
@@ -429,6 +444,19 @@ class PlayerHelper {
         const safe = JSON.stringify(String(playlistId || ''));
         const idx = Number(index) || 0;
         this._runJS(`window.dzBridge && window.dzBridge.playPlaylistTrack(${safe}, ${idx}, ${this._shuffle ? 'true' : 'false'});`);
+    }
+
+    // The static Flow catalog (no auth needed to list; playing one needs login).
+    GetFlows() {
+        return FLOWS.map((f) => ({
+            id: GLib.Variant.new_string(f.id),
+            title: GLib.Variant.new_string(f.title),
+        }));
+    }
+
+    PlayFlow(configId) {
+        const safe = JSON.stringify(String(configId || 'default'));
+        this._runJS(`window.dzBridge && window.dzBridge.playFlow(${safe});`);
     }
 
     SetShuffle(enabled) {

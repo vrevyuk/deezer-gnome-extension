@@ -255,6 +255,28 @@
                 })
                 .catch(function () { /* ignore */ });
         },
+        // Start a personalized Flow (the default Flow or one of its moods).
+        // configId is a Deezer flow id, e.g. 'default', 'happy', 'chill'.
+        // radio.getUserRadio returns gw-format songs (same shape as
+        // playlist.getSongs), which we hand to dzPlayer.play just like a playlist.
+        playFlow: function (configId) {
+            ensureMp3Quality();
+            var p = player();
+            if (!p || typeof p.play !== 'function') return;
+            var cfg = String(configId || 'default');
+            var uid = lastUser.id || '';
+            gwLight('radio.getUserRadio', {user_id: uid, config_id: cfg})
+                .then(function (data) {
+                    var songs = (data && data.results && data.results.data) ? data.results.data : [];
+                    if (!songs.length) return;
+                    p.play({
+                        data: songs,
+                        context: {ID: cfg, TYPE: 'radio'},
+                        index: 0,
+                    });
+                })
+                .catch(function () { /* ignore */ });
+        },
         login: function () {
             // Sign-in happens in the visible window; nothing to do here. The poll
             // loop reports login_state once __DZR_APP_STATE__.USER is populated.

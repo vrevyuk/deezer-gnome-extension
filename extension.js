@@ -70,6 +70,7 @@ class DeezerIndicator extends PanelMenu.Button {
 
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (!open) return;
+            this._playlistController.refreshFlows();
             this._playlistController.refreshPlaylists();
             // Re-sync the now-playing playlist/track from the helper. _currentPlaylistId
             // is otherwise only set at startup (when nothing is playing), so without this

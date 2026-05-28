@@ -26,6 +26,14 @@
       <arg type="aa{sv}" name="playlists" direction="out"/>
     </method>
 
+    <method name="GetFlows">
+      <arg type="aa{sv}" name="flows" direction="out"/>
+    </method>
+
+    <method name="PlayFlow">
+      <arg type="s" name="config_id" direction="in"/>
+    </method>
+
     <method name="GetPlaylistTracks">
       <arg type="s" name="playlist_id" direction="in"/>
       <arg type="aa{sv}" name="tracks" direction="out"/>
