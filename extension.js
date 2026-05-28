@@ -25,9 +25,35 @@ class DeezerIndicator extends PanelMenu.Button {
         this._avatarPath = '';
         this._currentTrackId = '';
         this._currentPlaylistId = '';
+        this._currentFlowId = '';
 
         const box = new St.BoxLayout({style_class: 'deezer-indicator-box', y_align: Clutter.ActorAlign.CENTER});
-        this.add_child(box);
+
+        // The button strip doubles as a playback progress bar: a fill widget sits
+        // behind the buttons, spans the full width, and is scaled horizontally
+        // from its left edge to the track's percent played. It must live inside
+        // this BinLayout container rather than beside the box — PanelMenu.Button
+        // (ButtonBox) only allocates its first child. Scaling from a left pivot
+        // (instead of animating width) guarantees the fill grows end-to-end from
+        // the left, independent of the layout manager's child alignment.
+        this._progress = 0;
+        this._progressFill = new St.Widget({
+            style_class: 'deezer-progress-fill',
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+            y_expand: true,
+            visible: false,
+        });
+        this._progressFill.set_pivot_point(0.0, 0.5);
+        this._progressFill.scale_x = 0;
+        const root = new St.Widget({
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+            y_expand: true,
+        });
+        root.add_child(this._progressFill);   // painted first → behind the buttons
+        root.add_child(box);
+        this.add_child(root);
 
         this._prevBtn      = this._makeBtn(ICONS.prev,   () => this._bridge.previous());
         this._playPauseBtn = this._makeBtn(ICONS.play,   () => this._togglePlayPause());
@@ -78,14 +104,16 @@ class DeezerIndicator extends PanelMenu.Button {
             this._bridge.getStatus().then((status) => {
                 if (!status) return;
                 if (typeof status.playlistId === 'string') this._currentPlaylistId = String(status.playlistId || '');
+                if (typeof status.flowId === 'string') this._currentFlowId = String(status.flowId || '');
                 if (status.track && status.track.id) this._currentTrackId = String(status.track.id);
-                this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId);
+                this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId, this._currentFlowId);
             });
         });
 
         this._bridge.on('track',     (t) => this._onTrack(t));
         this._bridge.on('state',     (s) => this._onState(s));
         this._bridge.on('favorite',  (f) => this._onFavorite(f, true));
+        this._bridge.on('progress',  (p) => this._onProgress(p));
         this._bridge.on('login',     ()  => this._refreshFromHelper());
         this._bridge.on('ready',     ()  => this._refreshFromHelper());
         this._bridge.on('available', (a) => { if (a) { this._refreshFromHelper(); this._bridge.setShuffle(this._config.shuffle); } });
@@ -150,7 +178,7 @@ class DeezerIndicator extends PanelMenu.Button {
         this._favBtn.visible = true;
         if (track.id) {
             this._currentTrackId = String(track.id);
-            this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId);
+            this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId, this._currentFlowId);
         }
     }
 
@@ -166,6 +194,44 @@ class DeezerIndicator extends PanelMenu.Button {
     _onState(state) {
         this._playing = (state === 'playing');
         this._setIcon(this._playPauseBtn, this._playing ? ICONS.pause : ICONS.play);
+        if (state === 'stopped') this._clearProgress();
+    }
+
+    // Background fill width tracks the track's percent played. Holds on pause
+    // (no further progress messages arrive), resets on stop / track change.
+    _onProgress(percent) {
+        let p = Number(percent);
+        if (!isFinite(p)) p = 0;
+        this._progress = Math.max(0, Math.min(1, p));
+        if (this._progress <= 0) { this._clearProgress(); return; }
+        this._progressFill.visible = true;
+        this._applyProgress();
+    }
+
+    _applyProgress() {
+        if (!this._progressFill || !this._progressFill.visible) return;
+        const target = this._progress;
+        if (target >= this._progressFill.scale_x) {
+            // Smoothly advance between the ~1s progress updates.
+            this._progressFill.ease({
+                scale_x: target,
+                duration: 950,
+                mode: Clutter.AnimationMode.LINEAR,
+            });
+        } else {
+            // Track change / seek-back: snap rather than animate backwards.
+            this._progressFill.remove_all_transitions();
+            this._progressFill.scale_x = target;
+        }
+    }
+
+    _clearProgress() {
+        this._progress = 0;
+        if (this._progressFill) {
+            this._progressFill.remove_all_transitions();
+            this._progressFill.visible = false;
+            this._progressFill.scale_x = 0;
+        }
     }
 
     _applyLogin(loggedIn, avatarPath) {
@@ -185,11 +251,13 @@ class DeezerIndicator extends PanelMenu.Button {
         this._bridge.getStatus().then((status) => {
             if (!status) return;
             if (typeof status.loggedIn === 'boolean') this._applyLogin(status.loggedIn, status.avatarPath);
-            if (status.playlistId) this._currentPlaylistId = String(status.playlistId);
+            if (typeof status.playlistId === 'string') this._currentPlaylistId = String(status.playlistId || '');
+            if (typeof status.flowId === 'string') this._currentFlowId = String(status.flowId || '');
             if (status.state) this._onState(status.state);
             if (status.track) this._onTrack(status.track);
+            if (typeof status.progress === 'number' && status.state !== 'stopped') this._onProgress(status.progress);
             if (typeof status.favorite === 'boolean') this._onFavorite(status.favorite, !!status.favoriteKnown);
-            this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId);
+            this._playlistController.setNowPlaying(this._currentPlaylistId, this._currentTrackId, this._currentFlowId);
         });
     }
 });

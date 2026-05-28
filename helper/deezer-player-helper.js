@@ -72,9 +72,18 @@ class PlayerHelper {
         this._favorite = false;
         this._favoriteKnown = false;
         this._currentPlaylistId = '';
+        this._currentFlowId = '';
+        this._progress = 0;
+        // The user's last explicitly-chosen context — {type:'playlist'|'flow', id}.
+        // Recorded ONLY on PlayPlaylistTrack/PlayFlow, never from passive playback,
+        // so the web player's auto-loaded default playlist can't overwrite it.
+        this._lastContext = null;
+        this._restoreContext = null;   // snapshot of _lastContext, taken at load
+        this._restoreIndex = 0;
+        this._restored = false;
 
         this._buildWebContext();
-        this._positions = this._loadPositions();
+        this._loadState();
         this._buildWindow();
         this._buildWebView();
         this._registerDBus();
@@ -82,24 +91,45 @@ class PlayerHelper {
         if (DEBUG) this._presentWindow();
     }
 
-    // Per-playlist last-played track index, persisted across restarts.
-    _loadPositions() {
+    // Persisted playback state: per-playlist last-played track index plus the
+    // user's last-chosen context (cued on the next startup). Reads the current
+    // {positions, last:{type,id}} format and the legacy flat {playlistId: index}.
+    _loadState() {
+        let data = null;
         try {
             if (this._positionsPath && GLib.file_test(this._positionsPath, GLib.FileTest.EXISTS)) {
                 const [ok, bytes] = GLib.file_get_contents(this._positionsPath);
-                if (ok) return JSON.parse(decoder.decode(bytes)) || {};
+                if (ok) data = JSON.parse(decoder.decode(bytes));
             }
         } catch (e) {
-            log(`[deezer-helper] could not load positions: ${e}`);
+            log(`[deezer-helper] could not load state: ${e}`);
         }
-        return {};
+        this._positions = {};
+        this._lastContext = null;
+        if (data && typeof data === 'object' && data.positions && typeof data.positions === 'object') {
+            this._positions = data.positions;
+            if (data.last && data.last.id) {
+                this._lastContext = {type: String(data.last.type || 'playlist'), id: String(data.last.id)};
+            }
+            // An older `lastPlaylistId` field is intentionally ignored: it was
+            // recorded from passive playback (incl. the auto-loaded default) and
+            // is unreliable. The next user-initiated play repopulates `last`.
+        } else if (data && typeof data === 'object') {
+            this._positions = data;            // legacy flat {playlistId: index}
+        }
+        this._restoreContext = this._lastContext;
+        this._restoreIndex = (this._lastContext && this._lastContext.type === 'playlist')
+            ? (Number(this._positions[this._lastContext.id]) || 0) : 0;
     }
 
-    _savePositions() {
+    _saveState() {
         try {
-            GLib.file_set_contents(this._positionsPath, JSON.stringify(this._positions));
+            GLib.file_set_contents(this._positionsPath, JSON.stringify({
+                positions: this._positions,
+                last: this._lastContext || null,
+            }));
         } catch (e) {
-            log(`[deezer-helper] could not save positions: ${e}`);
+            log(`[deezer-helper] could not save state: ${e}`);
         }
     }
 
@@ -248,6 +278,7 @@ class PlayerHelper {
                     this._readyEmitted = true;
                     this._emit('Ready', null);
                 }
+                this._maybeRestore();
                 break;
             case 'login_state':
                 this._onLoginState(!!payload.loggedIn, payload.user || null);
@@ -264,15 +295,30 @@ class PlayerHelper {
                 break;
             case 'position':
                 if (payload.playlistId && typeof payload.index === 'number') {
+                    // Per-playlist resume index + now-playing marker only. The
+                    // last-chosen context is recorded on user action, not here, so
+                    // the auto-loaded default playlist doesn't become "last played".
                     this._positions[String(payload.playlistId)] = payload.index;
                     this._currentPlaylistId = String(payload.playlistId);
-                    this._savePositions();
+                    this._saveState();
                 }
                 break;
             case 'favorite':
                 this._favorite = !!payload.favorite;
                 this._favoriteKnown = !!payload.known;
                 this._emit('FavoriteChanged', new GLib.Variant('(b)', [this._favorite]));
+                break;
+            case 'progress': {
+                let pct = Number(payload.percent);
+                if (!isFinite(pct)) pct = 0;
+                this._progress = Math.max(0, Math.min(1, pct));
+                this._emit('ProgressChanged', new GLib.Variant('(d)', [this._progress]));
+                break;
+            }
+            case 'flow':
+                this._currentFlowId = String(payload.flowId || '');
+                // A flow and a playlist can't both be the current context.
+                if (this._currentFlowId) this._currentPlaylistId = '';
                 break;
             case 'rpc_result': {
                 const handler = this._rpcPromises.get(payload.id);
@@ -302,6 +348,24 @@ class PlayerHelper {
         // Always emit so the panel updates the auth button promptly.
         if (loggedIn !== wasLoggedIn || loggedIn) {
             this._emit('LoginStateChanged', new GLib.Variant('(b)', [loggedIn]));
+        }
+
+        this._maybeRestore();
+    }
+
+    // Once per session, when the player is ready and the user is signed in, cue
+    // (paused) the playlist or flow the user last chose — the embedded web player
+    // otherwise loads its own default playlist. Uses the snapshot taken at load.
+    _maybeRestore() {
+        if (this._restored || !this._ready || !this._loggedIn) return;
+        const ctx = this._restoreContext;
+        if (!ctx || !ctx.id) { this._restored = true; return; }
+        this._restored = true;
+        if (ctx.type === 'flow') {
+            this._runJS(`window.dzBridge && window.dzBridge.cueFlow(${JSON.stringify(ctx.id)});`);
+        } else {
+            const idx = Number(this._restoreIndex) || 0;
+            this._runJS(`window.dzBridge && window.dzBridge.cuePlaylistTrack(${JSON.stringify(ctx.id)}, ${idx});`);
         }
     }
 
@@ -441,9 +505,13 @@ class PlayerHelper {
     Previous() { this._runJS('window.dzBridge && window.dzBridge.prev();'); }
 
     PlayPlaylistTrack(playlistId, index) {
-        const safe = JSON.stringify(String(playlistId || ''));
+        const pid = String(playlistId || '');
         const idx = Number(index) || 0;
-        this._runJS(`window.dzBridge && window.dzBridge.playPlaylistTrack(${safe}, ${idx}, ${this._shuffle ? 'true' : 'false'});`);
+        // User-initiated → this is the context to resume next startup.
+        this._lastContext = {type: 'playlist', id: pid};
+        if (pid) this._positions[pid] = idx;
+        this._saveState();
+        this._runJS(`window.dzBridge && window.dzBridge.playPlaylistTrack(${JSON.stringify(pid)}, ${idx}, ${this._shuffle ? 'true' : 'false'});`);
     }
 
     // The static Flow catalog (no auth needed to list; playing one needs login).
@@ -455,8 +523,11 @@ class PlayerHelper {
     }
 
     PlayFlow(configId) {
-        const safe = JSON.stringify(String(configId || 'default'));
-        this._runJS(`window.dzBridge && window.dzBridge.playFlow(${safe});`);
+        const cfg = String(configId || 'default');
+        // User-initiated → this is the context to resume next startup.
+        this._lastContext = {type: 'flow', id: cfg};
+        this._saveState();
+        this._runJS(`window.dzBridge && window.dzBridge.playFlow(${JSON.stringify(cfg)});`);
     }
 
     SetShuffle(enabled) {
@@ -571,6 +642,8 @@ class PlayerHelper {
             favorite: GLib.Variant.new_boolean(this._favorite),
             favoriteKnown: GLib.Variant.new_boolean(this._favoriteKnown),
             playlistId: GLib.Variant.new_string(this._currentPlaylistId || ''),
+            flowId: GLib.Variant.new_string(this._currentFlowId || ''),
+            progress: GLib.Variant.new_double(this._progress || 0),
         };
         if (this._currentTrack) {
             dict.track = new GLib.Variant('a{sv}', this._trackToVariantDict(this._currentTrack));

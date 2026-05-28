@@ -2,6 +2,14 @@
     spacing: 2px;
 }
 
+/* Playback progress fill behind the panel buttons: a translucent overlay that
+   reads as "slightly lighter than the background" over any dark panel theme.
+   Its width is set at runtime to the track's percent played. */
+.deezer-progress-fill {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
+}
+
 .deezer-btn {
     padding: 0 4px;
     -natural-hpadding: 6px;

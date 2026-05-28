@@ -69,6 +69,10 @@
       <arg type="b" name="favorite"/>
     </signal>
 
+    <signal name="ProgressChanged">
+      <arg type="d" name="percent"/>
+    </signal>
+
     <signal name="Ready"/>
 
   </interface>
